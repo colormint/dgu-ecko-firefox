@@ -126,8 +126,8 @@ Background 스크립트는 **레이어드 아키텍처(Layered Architecture)** �
 ### 1. 저장소 클론
 
 ```bash
-git clone https://github.com/karpitony/dgu-ecko.git
-cd dgu-ecko
+git clone https://github.com/colormint/dgu-ecko-firefox.git
+cd dgu-ecko-firefox
 ```
 
 ### 2. 의존성 설치
@@ -142,10 +142,11 @@ pnpm install
 ### 3. 개발 서버 실행
 
 ```bash
-pnpm run dev
+pnpm run dev:firefox   # Firefox MV3
+pnpm run dev           # Chrome MV3
 ```
 
-`pnpm run dev` 실행 시 기본 크롬 브라우저가 열리며 빈 페이지가 표시됩니다.
+`pnpm run dev:firefox` 또는 `pnpm run dev` 실행 시 개발용 브라우저가 열립니다.
 
 ### 4. (선택) 개발 환경 커스터마이징
 
@@ -162,7 +163,7 @@ export default defineWebExtConfig({
 
 ## 개발 시작하기
 
-1. **이슈 확인**: 먼저 [Issues](https://github.com/karpitony/dgu-ecko/issues)에서 작업하고 싶은 이슈를 찾아보세요.
+1. **이슈 확인**: 먼저 [Issues](https://github.com/colormint/dgu-ecko-firefox/issues)에서 작업하고 싶은 이슈를 찾아보세요.
 2. **브랜치 생성**: 작업할 기능이나 버그에 맞는 브랜치를 생성하세요.
    ```bash
    git checkout -b feat/your-feature-name
@@ -183,7 +184,7 @@ export default defineWebExtConfig({
 
 ### 이슈 제안
 
-- 버그를 발견하셨나요? [이슈](https://github.com/karpitony/dgu-ecko/issues)를 등록해 주세요.
+- 버그를 발견하셨나요? [이슈](https://github.com/colormint/dgu-ecko-firefox/issues)를 등록해 주세요.
 - 새로운 기능을 제안하고 싶으신가요? 자유롭게 이슈로 제안해 주세요.
 - 문서 개선도 환영합니다!
 
@@ -222,5 +223,5 @@ refactor: background 스크립트 모듈화
 
 ## 질문이 있으신가요?
 
-프로젝트에 대해 궁금한 점이 있다면 [이슈](https://github.com/karpitony/dgu-ecko/issues)로 질문해 주세요.
+프로젝트에 대해 궁금한 점이 있다면 [이슈](https://github.com/colormint/dgu-ecko-firefox/issues)로 질문해 주세요.
 함께 이코를 발전시켜 나가요! 🐘
