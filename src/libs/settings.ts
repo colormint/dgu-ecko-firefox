@@ -2,37 +2,65 @@ import { ExtensionSettings, SettingKey, DEFAULT_SETTINGS } from '@/constants/set
 
 let settingsCache: ExtensionSettings | null = null;
 
+// 스토리지 API 감지 (chrome 또는 browser)
+const getStorageArea = () => {
+  if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+    return chrome.storage.sync;
+  }
+  if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+    return chrome.storage.local;
+  }
+  return null;
+};
+
 /**
  * Storage 변화를 감지하여 메모리 캐시를 실시간으로 동기화
  */
-chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName === 'sync' && changes.settings) {
-    console.log('[이코] 설정 변경 감지, 캐시 갱신:', changes.settings.newValue);
-    settingsCache = changes.settings.newValue;
-  }
-});
+if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+  chrome.storage.onChanged.addListener((changes, areaName) => {
+    if ((areaName === 'sync' || areaName === 'local') && changes.settings) {
+      console.log('[이코] 설정 변경 감지, 캐시 갱신:', changes.settings.newValue);
+      settingsCache = changes.settings.newValue;
+    }
+  });
+}
 
 /**
  * Storage에서 전체 설정을 불러와 캐시를 업데이트합니다.
  */
 export async function loadSettings(): Promise<ExtensionSettings> {
-  // 이미 캐시가 있다면 즉시 반환
   if (settingsCache) return settingsCache;
 
   return new Promise(resolve => {
-    chrome.storage.sync.get('settings', result => {
-      const storedSettings = result.settings || {};
-      // 기본값과 저장된 값을 합성
-      const merged = { ...DEFAULT_SETTINGS, ...storedSettings };
+    const storage = getStorageArea();
+    if (!storage) {
+      settingsCache = DEFAULT_SETTINGS;
+      return resolve(DEFAULT_SETTINGS);
+    }
 
-      // 만약 저장된 값이 없었다면 초기값 저장
-      if (!result.settings) {
-        chrome.storage.sync.set({ settings: DEFAULT_SETTINGS });
-      }
+    try {
+      storage.get('settings', result => {
+        if (chrome.runtime?.lastError) {
+          console.warn('[이코] 설정 로드 경고 (기본값 사용):', chrome.runtime.lastError);
+          settingsCache = DEFAULT_SETTINGS;
+          return resolve(DEFAULT_SETTINGS);
+        }
 
-      settingsCache = merged;
-      resolve(merged);
-    });
+        const storedSettings = result?.settings || {};
+        const merged = { ...DEFAULT_SETTINGS, ...storedSettings };
+
+        if (!result?.settings) {
+          storage.set({ settings: DEFAULT_SETTINGS }, () => {});
+        }
+
+        settingsCache = merged;
+        resolve(merged);
+      });
+    } catch (err) {
+      console.error('[이코] 설정 로드 예외:', err);
+      settingsCache = DEFAULT_SETTINGS;
+      resolve(DEFAULT_SETTINGS);
+    }
   });
 }
 
@@ -52,14 +80,23 @@ export async function setSetting<K extends SettingKey>(
   value: ExtensionSettings[K],
 ): Promise<void> {
   const settings = await loadSettings();
-
   const updatedSettings = { ...settings, [key]: value };
 
   return new Promise(resolve => {
-    chrome.storage.sync.set({ settings: updatedSettings }, () => {
-      settingsCache = updatedSettings; // 캐시 업데이트
+    const storage = getStorageArea();
+    settingsCache = updatedSettings;
+
+    if (!storage) {
+      return resolve();
+    }
+
+    try {
+      storage.set({ settings: updatedSettings }, () => {
+        resolve();
+      });
+    } catch {
       resolve();
-    });
+    }
   });
 }
 
@@ -71,9 +108,20 @@ export async function setSettings(newSettings: Partial<ExtensionSettings>): Prom
   const merged = { ...settings, ...newSettings };
 
   return new Promise(resolve => {
-    chrome.storage.sync.set({ settings: merged }, () => {
-      settingsCache = merged; // 캐시 업데이트
+    const storage = getStorageArea();
+    settingsCache = merged;
+
+    if (!storage) {
+      return resolve();
+    }
+
+    try {
+      storage.set({ settings: merged }, () => {
+        resolve();
+      });
+    } catch {
       resolve();
-    });
+    }
   });
 }
+

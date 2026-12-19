@@ -1,32 +1,28 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
 import { loadSettings, setSetting } from '@/libs/settings';
+import { useTheme, ThemeMode } from '../context/ThemeContext';
 import {
   SETTINGS_CONFIG,
   DEFAULT_SETTINGS,
   ExtensionSettings,
   SettingKey,
 } from '@/constants/settings';
+import { LuSun, LuMoon, LuMonitor } from 'react-icons/lu';
 
-/**
- * 베타 배지 컴포넌트
- */
-function BetaBadge() {
-  return (
-    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[0.7rem] font-bold ml-1 bg-green-600 text-white leading-none">
-      Beta
-    </span>
-  );
-}
+const THEME_OPTIONS: { mode: ThemeMode; label: string; icon: React.ReactNode }[] = [
+  { mode: 'system', label: '시스템', icon: <LuMonitor className="w-3.5 h-3.5" /> },
+  { mode: 'light', label: '라이트', icon: <LuSun className="w-3.5 h-3.5" /> },
+  { mode: 'dark', label: '다크', icon: <LuMoon className="w-3.5 h-3.5" /> },
+];
 
-export default function SettingsPanel() {
+export default function SettingsPage() {
   const [settings, setSettingsState] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
+  const { theme, setTheme } = useTheme();
 
   useEffect(() => {
     loadSettings().then(setSettingsState);
   }, []);
 
-  // 토글 핸들러
   const handleToggle = (key: SettingKey) => {
     const newValue = !settings[key];
     setSettingsState(prev => ({ ...prev, [key]: newValue }));
@@ -34,51 +30,80 @@ export default function SettingsPanel() {
   };
 
   return (
-    <div className="p-4 w-full h-screen overflow-y-auto flex flex-col items-start gap-4">
-      <div className="w-full flex items-center justify-between mb-4">
-        <h2 className="text-xl font-bold">설정</h2>
-        <Link to="/index.html" className="text-blue-400 hover:underline text-base pr-1">
-          홈으로 이동
-        </Link>
-      </div>
-
-      {/* 설정 그룹 루프 */}
-      {SETTINGS_CONFIG.map(group => (
-        <section key={group.groupName} className="flex flex-col gap-2 w-full">
-          <h3 className="text-lg font-bold uppercase tracking-wider ml-1">{group.groupName}</h3>
-
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-            {group.items.map((item, index) => (
-              <div
-                key={item.key}
-                className={`flex items-center justify-between p-4 gap-4 ${
-                  index !== group.items.length - 1 ? 'border-b border-gray-50' : ''
+    <div className="p-3 w-full flex flex-col gap-4">
+      <section className="flex flex-col gap-1.5">
+        <h3 className="text-[11px] font-medium text-[var(--text-muted)] px-0.5">화면 테마</h3>
+        <div className="grid grid-cols-3 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] divide-x divide-[var(--border-subtle)] overflow-hidden">
+          {THEME_OPTIONS.map(opt => {
+            const isSelected = theme === opt.mode;
+            return (
+              <button
+                key={opt.mode}
+                type="button"
+                onClick={() => setTheme(opt.mode)}
+                className={`flex items-center justify-center gap-1.5 py-2 text-xs transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)] font-semibold'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]'
                 }`}
               >
-                <div className="flex flex-1 flex-col">
-                  <div className="flex items-center">
-                    <span className="text-base">
-                      {item.label} {item.isBeta && <BetaBadge />}
-                    </span>
-                  </div>
-                  {item.description && (
-                    <p className="text-xs text-gray-400 mt-0.5">{item.description}</p>
-                  )}
-                </div>
+                {opt.icon}
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
-                {/* 토글 스위치 */}
-                <button
-                  onClick={() => handleToggle(item.key as SettingKey)}
-                  className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-200 ease-in-out
-                    ${settings[item.key as SettingKey] ? 'bg-blue-500' : 'bg-gray-300'}`}
+      {SETTINGS_CONFIG.map(group => (
+        <section key={group.groupName} className="flex flex-col gap-1.5">
+          <h3 className="text-[11px] font-medium text-[var(--text-muted)] px-0.5">
+            {group.groupName}
+          </h3>
+
+          <div className="bg-[var(--bg-surface)] rounded-md border border-[var(--border-subtle)] overflow-hidden divide-y divide-[var(--border-subtle)]">
+            {group.items.map(item => {
+              const isChecked = !!settings[item.key as SettingKey];
+              return (
+                <div
+                  key={item.key}
+                  className="flex items-center justify-between px-3 py-2.5 gap-3"
                 >
-                  <div
-                    className={`w-4 h-4 bg-white rounded-full shadow-sm transform transition-transform duration-200
-                    ${settings[item.key as SettingKey] ? 'translate-x-5' : 'translate-x-0'}`}
-                  />
-                </button>
-              </div>
-            ))}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[13px] font-medium text-[var(--text-primary)]">
+                        {item.label}
+                      </span>
+                      {item.isBeta && (
+                        <span className="text-[10px] text-[var(--text-muted)]">실험실</span>
+                      )}
+                    </div>
+                    {item.description && (
+                      <p className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
+                        {item.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={isChecked}
+                    aria-label={item.label}
+                    onClick={() => handleToggle(item.key as SettingKey)}
+                    className={`shrink-0 w-8 h-[18px] flex items-center rounded-full p-0.5 transition-colors duration-150 cursor-pointer ${
+                      isChecked ? 'bg-[var(--accent)]' : 'bg-stone-300 dark:bg-stone-700'
+                    }`}
+                  >
+                    <span
+                      className={`w-3.5 h-3.5 bg-white rounded-full transition-transform duration-150 ${
+                        isChecked ? 'translate-x-3.5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </section>
       ))}

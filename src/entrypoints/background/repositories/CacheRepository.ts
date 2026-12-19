@@ -15,7 +15,7 @@ export class CacheRepository {
   async getCourseIdsCache(): Promise<CourseInfo[] | null> {
     const cache = await this.storage.get<CourseIdsCache>(STORAGE_KEYS.COURSE_IDS);
 
-    if (!cache || !cache.data) return null;
+    if (!cache || !cache.data || cache.data.length === 0) return null;
 
     if (!this.storage.isCourseIdCacheValid(cache.fetchedAt)) {
       console.log('[이코] courseIds 캐시 만료');
@@ -27,6 +27,8 @@ export class CacheRepository {
   }
 
   async setCourseIdsCache(courseIds: CourseInfo[]): Promise<void> {
+    if (!courseIds || courseIds.length === 0) return;
+
     const cache: CourseIdsCache = {
       data: courseIds,
       fetchedAt: new Date().toISOString(),

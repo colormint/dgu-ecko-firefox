@@ -9,11 +9,11 @@ export function useCourseAssignments() {
   const [courses, setCourses] = useState<CourseAssignmentCache[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const isChromeRuntime = typeof chrome !== 'undefined' && !!chrome.runtime?.sendMessage;
+  const isExtensionRuntime = typeof chrome !== 'undefined' && !!chrome.runtime?.sendMessage;
 
   const fetchAssignments = useCallback(
     (forceRefresh = false) => {
-      if (!isChromeRuntime) return;
+      if (!isExtensionRuntime) return;
 
       setLoading(true);
       setError(null);
@@ -24,22 +24,30 @@ export function useCourseAssignments() {
       };
 
       chrome.runtime.sendMessage(message, res => {
+        if (chrome.runtime?.lastError) {
+          setError('확장 프로그램 백그라운드와 연결할 수 없습니다.');
+          setLoading(false);
+          return;
+        }
         if (res?.error) {
-          console.error('백그라운드 요청 오류:', res.error);
+          console.error('[이코] 과제 백그라운드 요청 오류:', res.error);
           setError(res.error);
+          setLoading(false);
+        } else if (Array.isArray(res?.payload)) {
+          setCourses(res.payload);
           setLoading(false);
         }
       });
     },
-    [isChromeRuntime],
+    [isExtensionRuntime],
   );
 
   useEffect(() => {
-    fetchAssignments(false); // 최초 요청 시 캐시 사용
+    fetchAssignments(false);
   }, [fetchAssignments]);
 
   useEffect(() => {
-    if (!isChromeRuntime) return;
+    if (!isExtensionRuntime) return;
 
     const handleMessage = (msg: AllCourseAssignmentDataMessage) => {
       if (msg.type !== 'ALL_COURSE_ASSIGNMENT_DATA') return;
@@ -49,10 +57,10 @@ export function useCourseAssignments() {
 
     chrome.runtime.onMessage.addListener(handleMessage);
     return () => chrome.runtime.onMessage.removeListener(handleMessage);
-  }, [isChromeRuntime]);
+  }, [isExtensionRuntime]);
 
   const refetch = useCallback(() => {
-    fetchAssignments(true); // 강제 새로고침
+    fetchAssignments(true);
   }, [fetchAssignments]);
 
   return { courses, loading, error, refetch };

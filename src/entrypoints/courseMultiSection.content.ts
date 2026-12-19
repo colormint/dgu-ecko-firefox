@@ -1,21 +1,38 @@
 import { getSetting } from '@/libs/settings';
 
-/** 학기 시작일 (개강일) */
-const SEMESTER_START_DATE = new Date('2025-09-01T00:00:00');
 const TOTAL_WEEKS = 16;
+
+/**
+ * 오늘 날짜를 기준으로 해당 학기 개강일을 동적으로 추산합니다.
+ * 3월~8월: 1학기 (당해 3월 1일)
+ * 9월~12월: 2학기 (당해 9월 1일)
+ * 1월~2월: 직전 연도 2학기 (직전 해 9월 1일)
+ */
+function getEstimatedSemesterStartDate(now: Date = new Date()): Date {
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1;
+
+  if (month >= 3 && month <= 8) {
+    return new Date(`${year}-03-01T00:00:00`);
+  } else if (month >= 9) {
+    return new Date(`${year}-09-01T00:00:00`);
+  } else {
+    return new Date(`${year - 1}-09-01T00:00:00`);
+  }
+}
 
 export default defineContentScript({
   matches: ['https://eclass.dongguk.edu/course/view.php?id=*'],
   registration: 'manifest',
   async main() {
-    console.log('[이코] 스크립트 로드됨.');
+    console.log('[이코] courseMultiSection 스크립트 로드됨.');
 
     if (await getSetting('tempActiveTabSelector')) {
       ensureActiveTabByDate(5);
     }
 
     if (await getSetting('courseMultiSection')) {
-      console.log('[이코] 설정이 활성화되어 있습니다. 주차 확장 기능을 시작합니다.');
+      console.log('[이코] 주차 확장 기능을 시작합니다.');
       injectLayoutStyles();
 
       tryInitialExpansion(5);
@@ -41,8 +58,11 @@ function calculateCurrentWeek(startDate: Date): number {
   const diffDays = diffMillis / (1000 * 60 * 60 * 24);
   const currentWeek = Math.floor(diffDays / 7) + 1;
 
-  // 총 주차 범위를 벗어나면 1주차로 간주
-  if (currentWeek > TOTAL_WEEKS || currentWeek < 1) {
+  // 총 주차 범위를 벗어나면 16주차 또는 1주차
+  if (currentWeek > TOTAL_WEEKS) {
+    return TOTAL_WEEKS;
+  }
+  if (currentWeek < 1) {
     return 1;
   }
 
@@ -50,44 +70,52 @@ function calculateCurrentWeek(startDate: Date): number {
 }
 
 /**
- * Active Tab이 없을 경우, 오늘 날짜를 기준으로 올바른 주차 탭을 찾아 활성화합니다.
- * 탭 컨테이너가 로드될 때까지 재시도하는 로직이 포함되어 있습니다.
+ * Active Tab이 없을 경우, 현재 주차 탭을 찾아 활성화합니다.
+ * 1) Moodle의 'current' 섹션 ID와 일치하는 탭 우선 탐색
+ * 2) 없으면 동적 날짜 계산 기반 활성화
  * @param maxAttempts 최대 시도 횟수
  */
 function ensureActiveTabByDate(maxAttempts: number): void {
-  // 주차 탭 컨테이너가 로드되었는지 먼저 확인
   const tabContainer = document.querySelector('ul.section_tab');
 
   if (!tabContainer) {
     if (maxAttempts > 0) {
-      console.log(`[이코] 주차 탭 컨테이너 대기 중... ${maxAttempts}회 남음. (날짜 기반 활성화)`);
       setTimeout(() => ensureActiveTabByDate(maxAttempts - 1), 100);
-    } else {
-      console.error('[이코] 주차 탭 컨테이너를 찾지 못해 날짜 기반 탭 활성화에 실패했습니다.');
     }
     return;
   }
 
-  // 현재 활성화된 탭이 있는지 확인
+  // 현재 활성화된 탭이 이미 있는지 확인
   const activeTabExists = document.querySelector('ul.section_tab > li.active') !== null;
   if (activeTabExists) {
-    console.log('[이코] 이미 활성화된 탭이 있어 날짜 기반 활성화를 건너뜁니다.');
     return;
   }
 
-  // 활성화된 탭이 없으면 날짜 기준으로 현재 주차 계산
-  console.log('[이코] 활성화된 탭이 없어 날짜 기반으로 현재 주차 탭을 활성화합니다.');
-  const currentWeek = calculateCurrentWeek(SEMESTER_START_DATE);
+  const allTabs = Array.from(document.querySelectorAll<HTMLLIElement>('ul.section_tab > li'));
+
+  // 1. Moodle 본문에서 'current' 클래스를 가진 현재 주차 섹션을 먼저 탐색
+  const currentSection = document.querySelector('ul.flexsections-level-1 > li.section.main.current');
+  if (currentSection) {
+    const matchedTab = allTabs.find(tab => tab.id === currentSection.id);
+    if (matchedTab) {
+      matchedTab.click();
+      console.log(`[이코] Moodle 현재 주차 섹션(#${matchedTab.id}) 탭을 활성화했습니다.`);
+      return;
+    }
+  }
+
+  // 2. DOM에 없으면 날짜 기준으로 동적 계산
+  const semesterStartDate = getEstimatedSemesterStartDate();
+  const currentWeek = calculateCurrentWeek(semesterStartDate);
   const targetText = `${currentWeek}주차`;
 
-  // 모든 탭을 가져와서 텍스트 내용이 일치하는 탭을 탐색
-  const allTabs = Array.from(document.querySelectorAll<HTMLLIElement>('ul.section_tab > li'));
+  console.log(`[이코] 날짜 기준 (${semesterStartDate.toLocaleDateString()} 개강) ${targetText} 탐색`);
+
   const targetTab = allTabs.find(tab => {
     const link = tab.querySelector('a');
     return link && link.textContent?.trim() === targetText;
   });
 
-  // 탭을 찾았다면 'active' 클래스를 추가
   if (targetTab) {
     targetTab.click();
     console.log(`[이코] '${targetText}' 탭(ID: #${targetTab.id})을 활성화했습니다.`);
@@ -193,8 +221,7 @@ function injectLayoutStyles(): void {
 
     /* 현재 주차 강조 스타일 */
     ul.flexsections-level-1 > li.section.main.current {
-      box-shadow: 0 4px 6px rgba(59, 130, 246, 0.1);
-      border: 2px solid #3b82f6 !important;
+      border: 1.5px solid #c2591a !important;
     }
 
     /* ::before 가상 요소를 제거. */

@@ -6,19 +6,38 @@ export default defineContentScript({
   matches: ['https://eclass.dongguk.edu/*'],
   registration: 'manifest',
   main() {
+    const getStorage = () => {
+      if (typeof chrome !== 'undefined' && chrome.storage?.local) return chrome.storage.local;
+      if (typeof browser !== 'undefined' && (browser as any)?.storage?.local) return (browser as any).storage.local;
+      return null;
+    };
+
     /** storage에서 base 값 읽기 */
     function getBase(): Promise<number> {
       return new Promise(resolve => {
-        chrome.storage.local.get(STORAGE_KEY, result => {
-          resolve(result[STORAGE_KEY] ?? 0);
-        });
+        const storage = getStorage();
+        if (!storage) return resolve(0);
+        try {
+          storage.get(STORAGE_KEY, (result: any) => {
+            if (chrome.runtime?.lastError) return resolve(0);
+            resolve(result?.[STORAGE_KEY] ?? 0);
+          });
+        } catch {
+          resolve(0);
+        }
       });
     }
 
     /** storage에 base 값 저장 */
     function setBase(value: number): Promise<void> {
       return new Promise(resolve => {
-        chrome.storage.local.set({ [STORAGE_KEY]: value }, () => resolve());
+        const storage = getStorage();
+        if (!storage) return resolve();
+        try {
+          storage.set({ [STORAGE_KEY]: value }, () => resolve());
+        } catch {
+          resolve();
+        }
       });
     }
 

@@ -1,51 +1,63 @@
 import { CourseVodData } from '@/types/courseVodData';
 import { getDday } from '@/libs/getDday';
+import { openInCurrentTab } from '@/libs/openInCurrentTab';
 import CourseItem from '@sidepanel/components/common/CourseItem';
-import { IoPlayOutline } from 'react-icons/io5';
 
-export default function CourseList({
-  courses,
-  maxShow = 0,
-}: {
+interface VodListProps {
   courses: CourseVodData[];
   maxShow?: number;
-}) {
-  const vods = courses
+  hideCompleted?: boolean;
+}
+
+export default function CourseVodList({
+  courses,
+  maxShow = 0,
+  hideCompleted = false,
+}: VodListProps) {
+  let vods = courses
     .flatMap(c =>
       c.lectures.map(lec => ({
         ...lec,
         courseTitle: c.courseTitle,
       })),
     )
-    .filter(v => getDday(v.period.end) >= 0)
-    .sort((a, b) => getDday(a.period.end) - getDday(b.period.end));
+    .filter(v => getDday(v.period.end) >= 0);
 
-  if (maxShow > 0) {
-    vods.splice(maxShow);
+  if (hideCompleted) {
+    vods = vods.filter(v => !v.completed);
   }
 
-  if (vods.length === 0)
-    return <div className="text-sm text-gray-400">남은 VOD(사이버강의)가 없습니다 🎉</div>;
+  vods.sort((a, b) => getDday(a.period.end) - getDday(b.period.end));
+
+  if (maxShow > 0) {
+    vods = vods.slice(0, maxShow);
+  }
+
+  if (vods.length === 0) {
+    return (
+      <div className="py-5 px-3 text-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-muted)]">
+        시청할 동영상 강의가 없습니다.
+      </div>
+    );
+  }
 
   return (
-    <ul className="space-y-3 w-full">
-      {vods.map(v => (
-        <CourseItem
-          key={v.vodId ?? `${v.courseTitle}-${v.week}`}
-          icon={
-            <IoPlayOutline className="text-2xl text-white p-1.5 pl-2 bg-[#8d8884] rounded-full w-12 h-12" />
-          }
-          title={v.title}
-          courseTitle={v.courseTitle}
-          due={v.period.end}
-          completed={v.completed}
-          onClick={() => {
-            if (v.viewerUrl) window.open(v.viewerUrl, '_blank');
-            else if (v.viewUrl) window.open(v.viewUrl, '_blank');
-            else alert('아직 수업이 시작되지 않았거나, 강의 시청 URL이 제공되지 않았습니다.');
-          }}
-        />
-      ))}
+    <ul className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] divide-y divide-[var(--border-subtle)] overflow-hidden">
+      {vods.map(v => {
+        const targetUrl = v.viewerUrl || v.viewUrl;
+        return (
+          <CourseItem
+            key={v.vodId || `${v.courseTitle}-${v.week}-${v.title}`}
+            title={v.title}
+            courseTitle={v.courseTitle}
+            due={v.period.end}
+            completed={v.completed}
+            onSelect={event => {
+              if (targetUrl) openInCurrentTab(targetUrl, event);
+            }}
+          />
+        );
+      })}
     </ul>
   );
 }

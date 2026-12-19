@@ -7,12 +7,22 @@ export function useCourseVod() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const isChromeRuntime = typeof chrome !== 'undefined' && !!chrome.runtime?.sendMessage;
+  const isExtensionRuntime = typeof chrome !== 'undefined' && !!chrome.runtime?.sendMessage;
 
-  // 공통 fetch 함수
+  const applyVodPayload = useCallback((payload: any[]) => {
+    const next = (payload ?? []).map<CourseVodData>(d => ({
+      courseId: d.courseId,
+      courseTitle: d.courseTitle,
+      fetchedAt: d.fetchedAt,
+      lectures: d.lectures ?? [],
+    }));
+    setCourses(next);
+    setLoading(false);
+  }, []);
+
   const fetchVodData = useCallback(
     (forceRefresh = false) => {
-      if (!isChromeRuntime) return;
+      if (!isExtensionRuntime) return;
 
       setLoading(true);
       setError(null);
@@ -23,29 +33,25 @@ export function useCourseVod() {
       };
 
       chrome.runtime.sendMessage(message, res => {
-        const vodData: CourseVodData | undefined = res?.data;
-        if (!vodData) {
-          setError('데이터를 불러오지 못했습니다.');
+        if (chrome.runtime?.lastError) {
+          setError('확장 프로그램 백그라운드와 연결할 수 없습니다.');
           setLoading(false);
           return;
         }
-
-        setCourses([
-          {
-            courseId: vodData.courseId,
-            courseTitle: vodData.courseTitle,
-            fetchedAt: vodData.fetchedAt,
-            lectures: vodData.lectures ?? [],
-          },
-        ]);
-        setLoading(false);
+        if (res?.error) {
+          console.error('[이코] VOD 백그라운드 요청 오류:', res.error);
+          setError(res.error);
+          setLoading(false);
+        } else if (Array.isArray(res?.payload)) {
+          applyVodPayload(res.payload);
+        }
       });
     },
-    [isChromeRuntime],
+    [isExtensionRuntime, applyVodPayload],
   );
 
   useEffect(() => {
-    if (!isChromeRuntime) {
+    if (!isExtensionRuntime) {
       const setupDummyData = async () => {
         try {
           const res = await fetch('/dummy-vod.json');
@@ -56,12 +62,12 @@ export function useCourseVod() {
             {
               courseId: 'dummy',
               courseTitle: 'Dummy Course',
-              fetchedAt: 'dummy fetchedAt',
-              lectures: lectures,
+              fetchedAt: new Date().toISOString(),
+              lectures,
             },
           ]);
-        } catch (error) {
-          console.error('더미 데이터를 불러오는데 실패했습니다.', error);
+        } catch (err) {
+          console.error('더미 데이터를 불러오는데 실패했습니다.', err);
         } finally {
           setLoading(false);
         }
@@ -71,31 +77,23 @@ export function useCourseVod() {
       return;
     }
 
-    fetchVodData(false); // 캐시 허용
-  }, [fetchVodData, isChromeRuntime]);
+    fetchVodData(false);
+  }, [fetchVodData, isExtensionRuntime]);
 
   useEffect(() => {
-    if (!isChromeRuntime) return;
+    if (!isExtensionRuntime) return;
 
     const handleMessage = (msg: AllCourseVodDataMessage) => {
       if (msg.type !== 'ALL_COURSE_VOD_DATA') return;
-
-      const next = msg.payload.map<CourseVodData>(d => ({
-        courseId: d.courseId,
-        courseTitle: d.courseTitle,
-        fetchedAt: d.fetchedAt,
-        lectures: d.lectures ?? [],
-      }));
-      setCourses(next);
-      setLoading(false);
+      applyVodPayload(msg.payload);
     };
 
     chrome.runtime.onMessage.addListener(handleMessage);
     return () => chrome.runtime.onMessage.removeListener(handleMessage);
-  }, [isChromeRuntime]);
+  }, [isExtensionRuntime, applyVodPayload]);
 
   const refetch = useCallback(() => {
-    fetchVodData(true); // 강제 새로고침
+    fetchVodData(true);
   }, [fetchVodData]);
 
   return { courses, loading, error, refetch };

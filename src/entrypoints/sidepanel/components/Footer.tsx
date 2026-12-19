@@ -1,20 +1,34 @@
-import { Link } from 'react-router';
 import { LuGithub } from 'react-icons/lu';
 
+function getExtensionVersion(): string {
+  try {
+    if (typeof browser !== 'undefined' && browser.runtime?.getManifest) {
+      return browser.runtime.getManifest().version;
+    }
+    if (typeof chrome !== 'undefined' && chrome.runtime?.getManifest) {
+      return chrome.runtime.getManifest().version;
+    }
+  } catch {
+    // ignore
+  }
+  return '0.6.2';
+}
+
 export default function Footer() {
-  const version = browser.runtime.getManifest().version;
+  const version = getExtensionVersion();
 
   return (
-    <footer className="w-full p-4 border-t border-gray-200 flex flex-col items-center">
-      <Link
-        to="https://github.com/karpitony/dgu-ecko"
+    <footer className="w-full py-1.5 px-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+      <a
+        href="https://github.com/colormint/dgu-ecko-firefox"
         target="_blank"
-        className="flex items-center text-gray-500 hover:text-gray-700 text-base"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] transition-colors"
       >
-        <LuGithub className="w-4 h-4 mr-1" />
-        GitHub Repository
-      </Link>
-      <p className="text-gray-400 text-sm mt-1">Version {version}</p>
+        <LuGithub className="w-3 h-3" />
+        <span>dgu-ecko-firefox</span>
+      </a>
+      <span className="font-mono tabular-nums">v{version}</span>
     </footer>
   );
 }

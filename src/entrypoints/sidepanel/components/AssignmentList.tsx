@@ -1,64 +1,61 @@
 import { CourseAssignmentData } from '@/types/courseAssignmentData';
 import { getDday } from '@/libs/getDday';
+import { parseDatetime } from '@/libs/parseDatetime';
+import { openInCurrentTab } from '@/libs/openInCurrentTab';
 import CourseItem from '@sidepanel/components/common/CourseItem';
-import { IoDocumentTextOutline } from 'react-icons/io5';
 
-function parseDatetime(datetimeStr: string | null): string | null {
-  if (!datetimeStr || datetimeStr === '-') return null;
-  const isoLikeStr = datetimeStr.replace(/\//g, '-').replace(' ', 'T');
-  const date = new Date(isoLikeStr);
-
-  return isNaN(date.getTime()) ? null : date.toISOString();
+interface AssignmentListProps {
+  courses: CourseAssignmentData[];
+  maxShow?: number;
+  hideCompleted?: boolean;
 }
 
 export default function AssignmentList({
   courses,
   maxShow = 0,
-}: {
-  courses: CourseAssignmentData[];
-  maxShow?: number;
-}) {
-  const coursesWithAssignments = courses
+  hideCompleted = false,
+}: AssignmentListProps) {
+  let items = courses
     .flatMap(c =>
       (c.assignments ?? []).map(assignment => ({
         ...assignment,
         courseTitle: c.courseTitle,
       })),
     )
-    .filter(assignment => getDday(parseDatetime(assignment.due) ?? '') >= 0)
-    .sort((a, b) => getDday(parseDatetime(a.due) ?? '') - getDday(parseDatetime(b.due) ?? ''));
+    .filter(assignment => getDday(parseDatetime(assignment.due) ?? '') >= 0);
 
-  // 과제 목록을 최대 maxShow개만 보여줌
-  if (maxShow > 0) {
-    coursesWithAssignments.splice(maxShow);
+  if (hideCompleted) {
+    items = items.filter(a => a.status !== '제출 완료');
   }
 
-  console.log('과제 목록:', coursesWithAssignments);
-  console.log(courses);
+  items.sort((a, b) => getDday(parseDatetime(a.due) ?? '') - getDday(parseDatetime(b.due) ?? ''));
 
-  if (coursesWithAssignments.length === 0)
-    return <div className="text-sm text-gray-400">남은 과제가 없습니다 🎉</div>;
+  if (maxShow > 0) {
+    items = items.slice(0, maxShow);
+  }
+
+  if (items.length === 0) {
+    return (
+      <div className="py-5 px-3 text-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs text-[var(--text-muted)]">
+        남은 과제가 없습니다.
+      </div>
+    );
+  }
 
   return (
-    <div className="w-full">
-      <ul className="space-y-3 w-full">
-        {coursesWithAssignments.map(a => (
-          <CourseItem
-            key={`${a.courseTitle}-${a.title}`}
-            icon={
-              <IoDocumentTextOutline className="text-2xl text-white p-1.5 pl-2 bg-[#8d8884] rounded-full w-12 h-12" />
-            }
-            title={a.title}
-            courseTitle={a.courseTitle}
-            due={parseDatetime(a.due) ?? ''}
-            completed={a.status === '제출 완료'}
-            onClick={() => {
-              if (a.url) window.open(a.url, '_blank');
-              else alert('아직 과제 정보가 제공되지 않았습니다.');
-            }}
-          />
-        ))}
-      </ul>
-    </div>
+    <ul className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] divide-y divide-[var(--border-subtle)] overflow-hidden">
+      {items.map(a => (
+        <CourseItem
+          key={`${a.courseTitle}-${a.title}`}
+          title={a.title}
+          courseTitle={a.courseTitle}
+          due={parseDatetime(a.due) ?? ''}
+          completed={a.status === '제출 완료'}
+          onSelect={event => {
+            if (a.url) openInCurrentTab(a.url, event);
+          }}
+        />
+      ))}
+    </ul>
   );
 }

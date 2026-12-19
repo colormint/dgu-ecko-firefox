@@ -8,27 +8,27 @@ import { CourseAssignmentCache } from '@/types/storage';
 // ============ Course Service ============
 
 export interface ICourseService {
-  getCourseIds(tabId: number): Promise<CourseInfo[]>;
+  getCourseIds(forceRefresh?: boolean): Promise<CourseInfo[]>;
   invalidateCourseIdsCache(): Promise<void>;
 }
 
 // ============ VOD Service ============
 
 export interface IVodService {
-  handleAllCourseVod(forceRefresh?: boolean): Promise<void>;
+  handleAllCourseVod(forceRefresh?: boolean): Promise<CourseVodData[]>;
   getVodDataByCourseId(courseId: string): Promise<CourseVodData | null>;
 }
 
 // ============ Assignment Service ============
 
 export interface IAssignmentService {
-  handleAllCourseAssignments(forceRefresh?: boolean): Promise<void>;
+  handleAllCourseAssignments(forceRefresh?: boolean): Promise<CourseAssignmentCache[]>;
   getAssignmentDataByCourseId(courseId: string): Promise<CourseAssignmentCache | null>;
 }
 
 // ============ Side Panel Service ============
 
 export interface ISidePanelService {
-  openSidePanel(): Promise<void>;
+  openSidePanel(windowId?: number): Promise<void>;
   setPanelBehavior(): void;
 }

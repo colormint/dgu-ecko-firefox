@@ -1,14 +1,11 @@
 /**
  * Background Script 진입점
  *
- * 이 파일은 확장 프로그램의 백그라운드 스크립트 진입점입니다.
  * 각 서비스와 매니저를 초기화하고 메시지 라우팅을 설정합니다.
  */
 
 import { StorageRepository } from './repositories/StorageRepository';
 import { CacheRepository } from './repositories/CacheRepository';
-import { ContentScriptManager } from './managers/ContentScriptManager';
-import { TabManager } from './managers/TabManager';
 import { MessageHandler } from './managers/MessageHandler';
 import { CourseService } from './services/CourseService';
 import { VodService } from './services/VodService';
@@ -22,18 +19,11 @@ export default defineBackground({
 
     const storageRepo = new StorageRepository();
     const cacheRepo = new CacheRepository(storageRepo);
-    const contentScriptManager = new ContentScriptManager();
-    const tabManager = new TabManager();
     const messageHandler = new MessageHandler();
 
-    const courseService = new CourseService(cacheRepo, contentScriptManager);
-    const vodService = new VodService(cacheRepo, contentScriptManager, tabManager, courseService);
-    const assignmentService = new AssignmentService(
-      cacheRepo,
-      contentScriptManager,
-      tabManager,
-      courseService,
-    );
+    const courseService = new CourseService(cacheRepo);
+    const vodService = new VodService(cacheRepo, courseService);
+    const assignmentService = new AssignmentService(cacheRepo, courseService);
     const sidePanelService = new SidePanelService();
 
     // ============ 사이드패널 설정 ============
@@ -45,60 +35,47 @@ export default defineBackground({
     // ============ 메시지 핸들러 등록 ============
 
     // VOD 데이터 요청
-    messageHandler.register('GET_COURSE_VOD_DATA', (message, sender, sendResponse) => {
+    messageHandler.register('GET_COURSE_VOD_DATA', (message, _sender, sendResponse) => {
       vodService
         .handleAllCourseVod(message.forceRefresh)
-        .then(() => sendResponse({ triggered: true }))
+        .then(payload => sendResponse({ triggered: true, payload }))
         .catch(err => {
-          console.error(err);
-          sendResponse({ error: err.message });
+          console.error('[이코] VOD 조회 실패:', err);
+          sendResponse({ error: err.message || 'VOD 목록을 불러오지 못했습니다.' });
         });
-      return true; // 비동기 응답
+      return true;
     });
 
     // VOD 데이터 수신 (콘텐츠 스크립트로부터)
-    messageHandler.register('COURSE_VOD_DATA', (message, sender, sendResponse) => {
+    messageHandler.register('COURSE_VOD_DATA', message => {
       vodService.onVodDataReceived(message.data);
       return false;
     });
 
     // 과제 데이터 요청
-    messageHandler.register('GET_COURSE_ASSIGNMENT_DATA', (message, sender, sendResponse) => {
+    messageHandler.register('GET_COURSE_ASSIGNMENT_DATA', (message, _sender, sendResponse) => {
       assignmentService
         .handleAllCourseAssignments(message.forceRefresh)
-        .then(() => sendResponse({ triggered: true }))
+        .then(payload => sendResponse({ triggered: true, payload }))
         .catch(err => {
-          console.error(err);
-          sendResponse({ error: err.message });
+          console.error('[이코] 과제 조회 실패:', err);
+          sendResponse({ error: err.message || '과제 목록을 불러오지 못했습니다.' });
         });
-      return true; // 비동기 응답
+      return true;
     });
 
     // 과제 데이터 수신 (콘텐츠 스크립트로부터)
-    messageHandler.register('COURSE_ASSIGNMENT_DATA', (message, sender, sendResponse) => {
+    messageHandler.register('COURSE_ASSIGNMENT_DATA', message => {
       assignmentService.onAssignmentDataReceived(message.data);
       return false;
     });
 
-    // 사이드패널 열기 (탭 기반)
-    messageHandler.register('openSidePanel', (message, sender, sendResponse) => {
-      console.log('[이코] openSidePanel 메시지 수신됨, sender:', sender);
-
-      // 비동기 처리
+    // 사이드패널 열기 (Chrome / Firefox 크로스 브라우저)
+    messageHandler.register('openSidePanel', (_message, sender, sendResponse) => {
       const handleOpen = async () => {
         try {
-          // sender.tab이 있으면 해당 탭의 windowId 사용
-          if (sender.tab?.windowId) {
-            console.log('[이코] 탭 기반 사이드패널 열기, windowId:', sender.tab.windowId);
-            await chrome.sidePanel.open({ windowId: sender.tab.windowId });
-            console.log('[이코] 사이드패널 열기 성공');
-            sendResponse({ success: true });
-          } else {
-            // 탭 정보 없으면 현재 활성 윈도우에서 열기
-            console.log('[이코] 현재 윈도우 기반 사이드패널 열기');
-            await sidePanelService.openSidePanel();
-            sendResponse({ success: true });
-          }
+          await sidePanelService.openSidePanel(sender.tab?.windowId);
+          sendResponse({ success: true });
         } catch (err: any) {
           console.error('[이코] 사이드패널 열기 실패:', err);
           sendResponse({ success: false, error: err.message });
@@ -106,7 +83,7 @@ export default defineBackground({
       };
 
       handleOpen();
-      return true; // 비동기 응답을 기다림
+      return true;
     });
 
     // ============ 메시지 리스너 시작 ============
@@ -117,76 +94,41 @@ export default defineBackground({
 
     chrome.tabs.onActivated.addListener(async activeInfo => {
       try {
-        // 설정 확인
         const autoClose = await getSetting('autoCloseSidePanelOnTabChange');
-        console.log('[이코] 탭 전환 감지 - 설정값:', autoClose);
+        if (!autoClose) return;
 
-        if (!autoClose) {
-          return; // 설정이 꺼져 있으면 아무것도 하지 않음
-        }
-
-        // 활성화된 탭의 정보 가져오기
         const tab = await chrome.tabs.get(activeInfo.tabId);
+        if (!tab.url) return;
 
-        if (!tab.url) {
-          return;
-        }
-
-        // eclass 도메인 체크
         const isEclassDomain = tab.url.includes('eclass.dongguk.edu');
-
         if (!isEclassDomain) {
-          // eclass가 아니면 사이드패널에 닫기 메시지 전송
-          console.log('[이코] 사이드패널 닫기:', tab.url);
-          chrome.runtime.sendMessage({ type: 'CLOSE_SIDE_PANEL' }).catch(() => {
-            // 사이드패널이 열려있지 않으면 에러 발생 가능, 무시
-          });
+          chrome.runtime.sendMessage({ type: 'CLOSE_SIDE_PANEL' }).catch(() => {});
         }
       } catch (error) {
         console.error('[이코] 탭 전환 처리 오류:', error);
       }
     });
 
-    console.log('[이코] 탭 전환 감지 리스너 등록 완료');
-
     // ============ URL 변경 감지 (같은 탭 내에서) ============
 
-    chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+    chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
       try {
-        // URL이 변경되었을 때만 처리
-        if (!changeInfo.url) {
-          return;
-        }
+        if (!changeInfo.url) return;
 
-        // 설정 확인
         const autoClose = await getSetting('autoCloseSidePanelOnTabChange');
+        if (!autoClose) return;
 
-        if (!autoClose) {
-          return;
-        }
-
-        // 현재 활성화된 탭인지 확인
         const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        if (!activeTab || activeTab.id !== tabId) {
-          return; // 백그라운드 탭의 URL 변경은 무시
-        }
+        if (!activeTab || activeTab.id !== tabId) return;
 
-        // eclass 도메인 체크
         const isEclassDomain = changeInfo.url.includes('eclass.dongguk.edu');
-
         if (!isEclassDomain) {
-          // eclass가 아니면 사이드패널에 닫기 메시지 전송
-          console.log('[이코] 사이드패널 닫기:', changeInfo.url);
-          chrome.runtime.sendMessage({ type: 'CLOSE_SIDE_PANEL' }).catch(() => {
-            // 사이드패널이 열려있지 않으면 에러 발생 가능, 무시
-          });
+          chrome.runtime.sendMessage({ type: 'CLOSE_SIDE_PANEL' }).catch(() => {});
         }
       } catch (error) {
         console.error('[이코] URL 변경 처리 오류:', error);
       }
     });
-
-    console.log('[이코] URL 변경 감지 리스너 등록 완료');
 
     console.log('[이코] Background script running...');
   },

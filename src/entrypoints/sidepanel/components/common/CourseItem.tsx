@@ -1,73 +1,110 @@
+import React from 'react';
 import { getDday } from '@/libs/getDday';
-import cn from '@yeahx4/cn';
 
-interface CourseItemCardProps {
-  icon: React.ReactNode;
+interface CourseItemProps {
   title: string;
   courseTitle: string;
   due: string;
   completed: boolean;
-  onClick?: () => void;
+  onSelect?: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }
 
 export default function CourseItem({
-  icon,
   title,
   courseTitle,
   due,
   completed,
-  onClick,
-}: CourseItemCardProps) {
-  const dday = getDday(due);
-  const endDate = new Date(due);
-  const formattedDue = endDate.toLocaleString('ko-KR', {
-    month: 'long',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+  onSelect,
+}: CourseItemProps) {
+  const dday = due ? getDday(due) : -999;
 
-  const badgeColor = completed
-    ? 'bg-green-500'
-    : dday < 0
-      ? 'bg-slate-500'
-      : dday <= 1
-        ? 'bg-red-500'
-        : dday <= 3
-          ? 'bg-orange-500'
-          : dday <= 5
-            ? 'bg-yellow-500'
-            : 'bg-slate-500';
+  const formattedDue = React.useMemo(() => {
+    if (!due) return '';
+    const date = new Date(due);
+    if (isNaN(date.getTime())) return due;
+    return date.toLocaleString('ko-KR', {
+      month: 'numeric',
+      day: 'numeric',
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  }, [due]);
 
-  const ddayLabel = dday > 0 ? `D‑${dday}` : dday === 0 ? 'D‑day' : `마감+${Math.abs(dday)}`;
+  const { label, style } = React.useMemo(() => {
+    if (completed) {
+      return { label: '완료', style: 'text-[var(--text-muted)]' };
+    }
+    if (!due || dday === -999) {
+      return { label: '상시', style: 'text-[var(--text-muted)]' };
+    }
+    if (dday < 0) {
+      return { label: '마감', style: 'text-[var(--text-muted)]' };
+    }
+    if (dday === 0) {
+      return {
+        label: '오늘 마감',
+        style: 'px-1.5 py-0.5 rounded bg-[var(--accent)] text-white text-[10px] font-semibold',
+      };
+    }
+    if (dday <= 3) {
+      return {
+        label: `D-${dday}`,
+        style: 'text-[var(--accent)] font-semibold',
+      };
+    }
+    return {
+      label: `D-${dday}`,
+      style: 'text-[var(--text-secondary)]',
+    };
+  }, [completed, dday, due]);
 
-  const rowStyle = completed
-    ? 'bg-slate-100 text-slate-400 line-through'
-    : 'bg-white hover:bg-slate-100';
+  const cleanCourseTitle = courseTitle.split('-')[0]?.trim() || courseTitle;
 
   return (
-    <li
-      onClick={onClick}
-      className={cn(
-        'p-2 rounded-xl border grid grid-cols-4 gap-2 items-center w-full cursor-pointer transition',
-        rowStyle,
-      )}
-    >
-      <div className="col-span-1 flex items-center justify-center w-full">{icon}</div>
-
-      <div className="col-span-3 flex flex-col items-start justify-between w-full space-y-1 py-2">
-        <div className="text-sm text-gray-500">
+    <li>
+      <button
+        type="button"
+        onClick={onSelect}
+        onAuxClick={event => {
+          if (event.button === 1) {
+            event.preventDefault();
+            onSelect?.(event);
+          }
+        }}
+        className={`w-full text-left px-3 py-2.5 flex flex-col gap-0.5 transition-colors cursor-pointer hover:bg-[var(--bg-hover)] focus-visible:outline-none focus-visible:bg-[var(--bg-hover)] ${
+          completed ? 'opacity-60 hover:opacity-90' : ''
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 min-w-0">
           <span
-            className={`${badgeColor} text-white text-xs px-2 py-0.5 rounded-lg mr-2 font-semibold`}
+            className={`text-[13px] font-medium truncate ${
+              completed
+                ? 'text-[var(--text-muted)] line-through'
+                : 'text-[var(--text-primary)]'
+            }`}
+            title={title}
           >
-            {ddayLabel}
+            {title}
           </span>
-          {courseTitle.split('-')[0]}
+          <span className={`shrink-0 text-[11px] tabular-nums leading-none ${style}`}>
+            {label}
+          </span>
         </div>
-        <h2 className="font-semibold text-base">{title}</h2>
-        <div className="text-xs text-gray-500">{formattedDue} 까지</div>
-      </div>
+
+        <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-muted)] min-w-0">
+          <span className="truncate" title={courseTitle}>
+            {cleanCourseTitle}
+          </span>
+          {formattedDue && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="shrink-0 tabular-nums">{formattedDue}</span>
+            </>
+          )}
+        </div>
+      </button>
     </li>
   );
 }
